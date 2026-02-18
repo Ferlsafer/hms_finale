@@ -1,0 +1,205 @@
+{% extends "hms/layout/base.html" %}
+{% block title %}Room Service Order - Hotel PMS{% endblock %}
+
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/jquery@3.7.1/dist/jquery.min.js"></script>
+<link href="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/css/select2.min.css" rel="stylesheet" />
+<link href="https://cdn.jsdelivr.net/npm/select2-bootstrap-5-theme@1.3.0/dist/select2-bootstrap-5-theme.min.css" rel="stylesheet" />
+<style>
+  .select2-container--bootstrap-5 .select2-selection { min-height: 38px; }
+  .menu-category { border: 1px solid var(--tblr-border-color); border-radius: 8px; padding: 1rem; margin-bottom: 1rem; }
+  .menu-item-row { cursor: pointer; padding: 0.5rem; border-radius: 6px; }
+  .menu-item-row:hover { background: var(--tblr-bg-surface-secondary); }
+  .menu-item-row.selected { background: var(--tblr-primary-bg); }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header d-print-none">
+  <div class="row align-items-center">
+    <div class="col">
+      <h2 class="page-title">Room Service — New order</h2>
+      <div class="text-muted mt-1">Look up guest by room and place order</div>
+    </div>
+    <div class="col-auto">
+      <a href="{{ url_for('room_service.orders') if url_for is defined else '#' }}" class="btn btn-outline-secondary">View orders</a>
+    </div>
+  </div>
+</div>
+
+<form method="post" action="{{ url_for('room_service.order_form') }}" id="room-service-order-form">
+  <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+  <div class="row">
+    <div class="col-lg-6">
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">Guest & room</h3>
+        </div>
+        <div class="card-body">
+          <div class="mb-3">
+            <label class="form-label required">Room number</label>
+            <select name="room_id" id="room-select" class="form-select" required>
+              <option value="">Search by room number...</option>
+              {% for r in (rooms if rooms is defined else []) %}
+              <option value="{{ r.id }}" data-guest="{{ r.guest_name|default('') }}">{{ r.room_number }} — {{ r.guest_name|default('No guest') }}</option>
+              {% endfor %}
+            </select>
+            <div class="form-hint">Backend: populate from occupied rooms with optional guest name</div>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Guest name</label>
+            <input type="text" class="form-control" id="guest-name-display" readonly placeholder="Select room to see guest">
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Special instructions</label>
+            <textarea name="special_instructions" class="form-control" rows="3" placeholder="Dietary requirements, allergies, delivery notes..."></textarea>
+          </div>
+          <div class="mb-3">
+            <label class="form-label">Estimated delivery</label>
+            <select name="delivery_slot" class="form-select">
+              <option value="30">Within 30 minutes</option>
+              <option value="45">Within 45 minutes</option>
+              <option value="60">Within 1 hour</option>
+              <option value="90">Within 1.5 hours</option>
+            </select>
+          </div>
+          <div class="mb-0">
+            <label class="form-check form-switch">
+              <input type="checkbox" name="charge_to_room" class="form-check-input" checked>
+              <span class="form-check-label">Charge to room</span>
+            </label>
+          </div>
+        </div>
+      </div>
+    </div>
+    <div class="col-lg-6">
+      <div class="card">
+        <div class="card-header">
+          <h3 class="card-title">Menu items</h3>
+        </div>
+        <div class="card-body">
+          <!-- Backend: load menu categories and items -->
+          {% set rs_categories = rs_categories if rs_categories is defined else [
+            {'id': 1, 'name': 'Breakfast'},
+            {'id': 2, 'name': 'All-day dining'},
+            {'id': 3, 'name': 'Beverages'},
+          ] %}
+          {% set rs_items = rs_items if rs_items is defined else [
+            {'id': 1, 'name': 'Continental Breakfast', 'price': 18.00, 'category_id': 1},
+            {'id': 2, 'name': 'Full English', 'price': 24.00, 'category_id': 1},
+            {'id': 3, 'name': 'Club Sandwich', 'price': 16.00, 'category_id': 2},
+            {'id': 4, 'name': 'Caesar Salad', 'price': 14.00, 'category_id': 2},
+            {'id': 5, 'name': 'Coffee & Pastry', 'price': 12.00, 'category_id': 3},
+            {'id': 6, 'name': 'Mineral Water', 'price': 5.00, 'category_id': 3},
+          ] %}
+          <div id="order-items-container">
+            <p class="text-muted small">Select items below. Selected items will appear here with quantity.</p>
+            <ul class="list-group list-group-flush" id="order-items-list"></ul>
+            <div class="d-flex justify-content-between mt-3 fw-bold">
+              <span>Total</span>
+              <span id="order-total">$0.00</span>
+            </div>
+            <input type="hidden" name="items_json" id="items-json" value="[]">
+          </div>
+          <hr>
+          {% for cat in rs_categories %}
+          <div class="menu-category">
+            <h4 class="h5 mb-2">{{ cat.name }}</h4>
+            {% for item in rs_items %}
+            {% if item.category_id == cat.id %}
+            <div class="menu-item-row d-flex justify-content-between align-items-center" data-item-id="{{ item.id }}" data-item-name="{{ item.name }}" data-item-price="{{ item.price }}">
+              <span>{{ item.name }}</span>
+              <span class="text-muted">${{ "%.2f"|format(item.price) }}</span>
+            </div>
+            {% endif %}
+            {% endfor %}
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="row">
+    <div class="col-12">
+      <div class="card">
+        <div class="card-body">
+          <button type="submit" class="btn btn-primary" id="btn-submit-order">
+            <span class="spinner-border spinner-border-sm me-2 d-none" id="submit-spinner" role="status"></span>
+            Place order
+          </button>
+          <a href="{{ url_for('room_service.orders') if url_for is defined else '#' }}" class="btn btn-link link-secondary">Cancel</a>
+        </div>
+      </div>
+    </div>
+  </div>
+</form>
+{% endblock %}
+
+{% block scripts %}
+<script src="https://cdn.jsdelivr.net/npm/select2@4.1.0-rc.0/dist/js/select2.min.js"></script>
+<script>
+(function() {
+  var selectedItems = [];
+  var $list = document.getElementById('order-items-list');
+  var $total = document.getElementById('order-total');
+  var $itemsJson = document.getElementById('items-json');
+
+  function formatMoney(n) { return '$' + Number(n).toFixed(2); }
+  function updateTotal() {
+    var sum = selectedItems.reduce(function(s, i) { return s + i.price * i.qty; }, 0);
+    $total.textContent = formatMoney(sum);
+    $itemsJson.value = JSON.stringify(selectedItems);
+  }
+
+  function addItem(id, name, price) {
+    var existing = selectedItems.find(function(i) { return i.id === id; });
+    if (existing) existing.qty++; else selectedItems.push({ id: id, name: name, price: price, qty: 1 });
+    renderList();
+  }
+
+  function removeItem(id) {
+    selectedItems = selectedItems.filter(function(i) { return i.id !== id; });
+    renderList();
+  }
+
+  function renderList() {
+    $list.innerHTML = selectedItems.map(function(item) {
+      return '<li class="list-group-item d-flex justify-content-between align-items-center">' +
+        '<span>' + item.name + ' × ' + item.qty + '</span>' +
+        '<div><span class="me-2">' + formatMoney(item.price * item.qty) + '</span>' +
+        '<button type="button" class="btn btn-sm btn-ghost-danger remove-item" data-id="' + item.id + '">Remove</button></div></li>';
+    }).join('');
+    $list.querySelectorAll('.remove-item').forEach(function(btn) {
+      btn.addEventListener('click', function() { removeItem(parseInt(this.dataset.id)); });
+    });
+    updateTotal();
+  }
+
+  document.querySelectorAll('.menu-item-row').forEach(function(row) {
+    row.addEventListener('click', function() {
+      addItem(this.dataset.itemId, this.dataset.itemName, parseFloat(this.dataset.itemPrice));
+    });
+  });
+
+  var roomSelect = document.getElementById('room-select');
+  if (roomSelect && typeof $ !== 'undefined') {
+    $(roomSelect).select2({ theme: 'bootstrap-5', width: '100%', placeholder: 'Search by room number...' });
+  }
+  roomSelect && roomSelect.addEventListener('change', function() {
+    var opt = this.options[this.selectedIndex];
+    document.getElementById('guest-name-display').value = opt && opt.dataset.guest ? opt.dataset.guest : '';
+  });
+
+  document.getElementById('room-service-order-form').addEventListener('submit', function(e) {
+    if (selectedItems.length === 0) {
+      e.preventDefault();
+      alert('Please add at least one item.');
+      return;
+    }
+    document.getElementById('submit-spinner').classList.remove('d-none');
+    document.getElementById('btn-submit-order').disabled = true;
+    // Form submits; backend stores items from items_json
+  });
+})();
+</script>
+{% endblock %}

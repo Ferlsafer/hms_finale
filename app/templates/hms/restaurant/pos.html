@@ -1,0 +1,323 @@
+{% extends "hms/layout/base.html" %}
+{% block title %}POS - Restaurant - Hotel PMS{% endblock %}
+
+{% block head %}
+<style>
+  .pos-floor { display: grid; grid-template-columns: repeat(auto-fill, minmax(100px, 1fr)); gap: 0.75rem; }
+  .table-btn { min-height: 80px; font-weight: 600; border-radius: 8px; transition: all 0.2s; }
+  .table-btn.available { background: var(--tblr-success-bg); border-color: var(--tblr-success); color: var(--tblr-success); }
+  .table-btn.occupied { background: var(--tblr-primary-bg); border-color: var(--tblr-primary); color: var(--tblr-primary); }
+  .table-btn.reserved { background: var(--tblr-warning-bg); border-color: var(--tblr-warning); color: var(--tblr-warning); }
+  .item-tile { min-height: 60px; cursor: pointer; border-radius: 6px; transition: all 0.2s; }
+  .item-tile:hover { transform: translateY(-2px); box-shadow: 0 4px 12px rgba(0,0,0,0.1); }
+  .order-sidebar { max-height: calc(100vh - 200px); overflow-y: auto; }
+  @media (max-width: 768px) { .pos-floor { grid-template-columns: repeat(4, 1fr); } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header d-print-none">
+  <div class="row align-items-center">
+    <div class="col">
+      <h2 class="page-title">Restaurant POS</h2>
+      <div class="text-muted mt-1">Point of sale — tap a table to open an order</div>
+    </div>
+    <div class="col-auto">
+      <a href="{{ url_for('hms.restaurant_menu') }}" class="btn btn-outline-secondary">Menu</a>
+      <a href="{{ url_for('hms.restaurant_tables') if url_for is defined else '#' }}" class="btn btn-outline-primary">Table Map</a>
+    </div>
+  </div>
+</div>
+
+<div class="row">
+  <!-- Tables grid (floor plan) -->
+  <div class="col-lg-5 col-xl-4">
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Floor plan</h3>
+        <div class="card-actions">
+          <span class="badge bg-success me-1">Available</span>
+          <span class="badge bg-primary me-1">Occupied</span>
+          <span class="badge bg-warning">Reserved</span>
+        </div>
+      </div>
+      <div class="card-body">
+        <div class="pos-floor" id="pos-floor">
+          <!-- Backend: render tables from API e.g. tables -->
+          {% for t in (tables if tables is defined else []) %}
+          <button type="button" class="btn table-btn {{ t.status|default('available') }}" data-table-id="{{ t.id }}" data-table-number="{{ t.number }}" data-bs-toggle="modal" data-bs-target="#orderModal">
+            Table {{ t.number }}
+          </button>
+          {% else %}
+          <!-- Placeholder tables for development -->
+          {% for i in range(1, 13) %}
+          <button type="button" class="btn table-btn {{ 'occupied' if i in [2,5,7] else 'available' }}" data-table-id="{{ i }}" data-table-number="{{ i }}" data-bs-toggle="modal" data-bs-target="#orderModal">
+            Table {{ i }}
+          </button>
+          {% endfor %}
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Quick item grid (shown when table selected) -->
+  <div class="col-lg-7 col-xl-8">
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Quick items</h3>
+        <span class="text-muted ms-2" id="current-table-label">Select a table</span>
+      </div>
+      <div class="card-body">
+        <div class="row row-cols-2 row-cols-sm-3 row-cols-md-4 row-cols-lg-5 g-2" id="quick-items">
+          <!-- Backend: load menu items by category for POS -->
+          {% set pos_items = pos_items if pos_items is defined else [
+            {'id': 1, 'name': 'Espresso', 'price': 3.50, 'category': 'Beverages'},
+            {'id': 2, 'name': 'Cappuccino', 'price': 4.50, 'category': 'Beverages'},
+            {'id': 3, 'name': 'Caesar Salad', 'price': 12.00, 'category': 'Starters'},
+            {'id': 4, 'name': 'Soup of Day', 'price': 8.00, 'category': 'Starters'},
+            {'id': 5, 'name': 'Grilled Salmon', 'price': 24.00, 'category': 'Mains'},
+            {'id': 6, 'name': 'Steak Frites', 'price': 28.00, 'category': 'Mains'},
+            {'id': 7, 'name': 'Burger', 'price': 16.00, 'category': 'Mains'},
+            {'id': 8, 'name': 'Pasta', 'price': 18.00, 'category': 'Mains'},
+            {'id': 9, 'name': 'Tiramisu', 'price': 9.00, 'category': 'Desserts'},
+            {'id': 10, 'name': 'Ice Cream', 'price': 6.00, 'category': 'Desserts'},
+            {'id': 11, 'name': 'Water', 'price': 2.00, 'category': 'Beverages'},
+            {'id': 12, 'name': 'Juice', 'price': 4.00, 'category': 'Beverages'},
+          ] %}
+          {% for item in pos_items %}
+          <div class="col">
+            <button type="button" class="btn btn-outline-primary w-100 item-tile d-flex flex-column align-items-center justify-content-center py-2 add-item-btn" data-item-id="{{ item.id }}" data-item-name="{{ item.name }}" data-item-price="{{ item.price }}">
+              <span class="small text-truncate w-100">{{ item.name }}</span>
+              <span class="text-muted small">${{ "%.2f"|format(item.price) }}</span>
+            </button>
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+
+    <!-- Order summary sidebar (sticky on desktop) -->
+    <div class="card mt-3">
+      <div class="card-header d-flex justify-content-between align-items-center">
+        <h3 class="card-title mb-0">Order summary</h3>
+        <span class="badge bg-secondary" id="order-table-badge">—</span>
+      </div>
+      <div class="card-body order-sidebar">
+        <div id="order-lines-container">
+          <p class="text-muted mb-0" id="order-empty-msg">No items. Select a table and add items.</p>
+          <ul class="list-group list-group-flush d-none" id="order-lines-list"></ul>
+        </div>
+        <hr>
+        <div class="d-flex justify-content-between mb-2">
+          <span>Subtotal</span>
+          <span id="order-subtotal">$0.00</span>
+        </div>
+        <div class="d-flex justify-content-between mb-2">
+          <span>Tax</span>
+          <span id="order-tax">$0.00</span>
+        </div>
+        <div class="d-flex justify-content-between fw-bold fs-4">
+          <span>Total</span>
+          <span id="order-total">$0.00</span>
+        </div>
+        <div class="mt-3 d-flex flex-wrap gap-2">
+          <button type="button" class="btn btn-primary flex-grow-1" id="btn-send-kitchen" disabled>Send to Kitchen</button>
+          <button type="button" class="btn btn-outline-secondary" data-bs-toggle="modal" data-bs-target="#splitBillModal">Split Bill</button>
+          <button type="button" class="btn btn-success" id="btn-pay-cash" disabled>Cash</button>
+          <button type="button" class="btn btn-info text-white" id="btn-pay-card" disabled>Card</button>
+          <button type="button" class="btn btn-warning" id="btn-pay-room" disabled>Room Charge</button>
+          <button type="button" class="btn btn-outline-danger" id="btn-clear-order">Clear</button>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Order Modal (table order detail) -->
+<div class="modal modal-blur fade" id="orderModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-lg modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Order — Table <span id="modal-table-number">—</span></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <input type="hidden" id="current-table-id" value="">
+        <p class="text-muted">Add items from the quick items grid, then send to kitchen or process payment.</p>
+        <div id="modal-order-lines"></div>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-link link-secondary" data-bs-dismiss="modal">Close</button>
+        <button type="button" class="btn btn-primary" id="modal-send-kitchen">Send to Kitchen</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Split Bill Modal -->
+<div class="modal modal-blur fade" id="splitBillModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <form method="post" action="#" id="split-bill-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <div class="modal-header">
+          <h5 class="modal-title">Split bill</h5>
+          <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+        </div>
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label">Number of ways</label>
+            <select name="split_ways" class="form-select" id="split-ways">
+              <option value="2">2 ways</option>
+              <option value="3">3 ways</option>
+              <option value="4">4 ways</option>
+            </select>
+          </div>
+          <p class="text-muted small">Total will be divided equally. Backend: implement custom split amounts if needed.</p>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-link link-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Split</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+
+<!-- Confirm clear order -->
+<div class="modal modal-blur fade" id="confirmClearModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-sm modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-body text-center py-4">
+        <p class="mb-0">Clear current order? This cannot be undone.</p>
+      </div>
+      <div class="modal-footer flex-nowrap">
+        <button type="button" class="btn btn-link link-secondary" data-bs-dismiss="modal">Cancel</button>
+        <button type="button" class="btn btn-danger" id="confirm-clear-btn">Clear order</button>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+  const TAX_RATE = 0.10;
+  let currentTableId = null;
+  let currentTableNumber = null;
+  let orderLines = [];
+
+  const $tableBadge = document.getElementById('order-table-badge');
+  const $currentTableLabel = document.getElementById('current-table-label');
+  const $orderEmptyMsg = document.getElementById('order-empty-msg');
+  const $orderLinesList = document.getElementById('order-lines-list');
+  const $subtotal = document.getElementById('order-subtotal');
+  const $tax = document.getElementById('order-tax');
+  const $total = document.getElementById('order-total');
+
+  function formatMoney(n) { return '$' + Number(n).toFixed(2); }
+
+  function renderOrderLines() {
+    if (orderLines.length === 0) {
+      $orderEmptyMsg.classList.remove('d-none');
+      $orderLinesList.classList.add('d-none');
+    } else {
+      $orderEmptyMsg.classList.add('d-none');
+      $orderLinesList.classList.remove('d-none');
+      $orderLinesList.innerHTML = orderLines.map((line, i) =>
+        '<li class="list-group-item d-flex justify-content-between align-items-center">' +
+        '<span>' + line.name + ' × ' + line.qty + '</span>' +
+        '<div><span class="me-2">' + formatMoney(line.price * line.qty) + '</span>' +
+        '<button type="button" class="btn btn-sm btn-ghost-danger remove-line" data-index="' + i + '">Remove</button></div></li>'
+      ).join('');
+      $orderLinesList.querySelectorAll('.remove-line').forEach(btn => {
+        btn.addEventListener('click', function() { removeLine(parseInt(this.dataset.index)); });
+      });
+    }
+    const subtotal = orderLines.reduce((s, l) => s + l.price * l.qty, 0);
+    const tax = subtotal * TAX_RATE;
+    $subtotal.textContent = formatMoney(subtotal);
+    $tax.textContent = formatMoney(tax);
+    $total.textContent = formatMoney(subtotal + tax);
+  }
+
+  function setTable(tableId, tableNumber) {
+    currentTableId = tableId;
+    currentTableNumber = tableNumber;
+    $tableBadge.textContent = 'Table ' + tableNumber;
+    $currentTableLabel.textContent = 'Table ' + tableNumber;
+    document.getElementById('modal-table-number').textContent = tableNumber;
+    document.getElementById('current-table-id').value = tableId;
+  }
+
+  function addItem(id, name, price) {
+    const existing = orderLines.find(l => l.id === id && !l.modifiers);
+    if (existing) { existing.qty++; } else { orderLines.push({ id, name, price, qty: 1 }); }
+    renderOrderLines();
+    document.getElementById('btn-send-kitchen').disabled = orderLines.length === 0;
+    document.getElementById('btn-pay-cash').disabled = orderLines.length === 0;
+    document.getElementById('btn-pay-card').disabled = orderLines.length === 0;
+    document.getElementById('btn-pay-room').disabled = orderLines.length === 0;
+  }
+
+  function removeLine(index) {
+    orderLines.splice(index, 1);
+    renderOrderLines();
+  }
+
+  function clearOrder() {
+    orderLines = [];
+    renderOrderLines();
+    document.getElementById('btn-send-kitchen').disabled = true;
+    document.getElementById('btn-pay-cash').disabled = true;
+    document.getElementById('btn-pay-card').disabled = true;
+    document.getElementById('btn-pay-room').disabled = true;
+  }
+
+  document.querySelectorAll('.table-btn[data-bs-toggle="modal"]').forEach(btn => {
+    btn.addEventListener('click', function() {
+      setTable(this.dataset.tableId, this.dataset.tableNumber);
+    });
+  });
+
+  document.querySelectorAll('.add-item-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+      if (!currentTableId) return;
+      addItem(this.dataset.itemId, this.dataset.itemName, parseFloat(this.dataset.itemPrice));
+    });
+  });
+
+  document.getElementById('btn-send-kitchen').addEventListener('click', function() {
+    if (orderLines.length === 0) return;
+    // Backend: POST order to kitchen
+    console.log('Send to kitchen', { tableId: currentTableId, lines: orderLines });
+    alert('Order sent to kitchen (integrate with backend).');
+  });
+
+  document.getElementById('btn-clear-order').addEventListener('click', function() {
+    if (orderLines.length === 0) return;
+    var m = new bootstrap.Modal(document.getElementById('confirmClearModal'));
+    m.show();
+  });
+  document.getElementById('confirm-clear-btn').addEventListener('click', function() {
+    clearOrder();
+    bootstrap.Modal.getInstance(document.getElementById('confirmClearModal')).hide();
+  });
+
+  document.getElementById('btn-pay-cash').addEventListener('click', function() {
+    console.log('Payment: Cash');
+    alert('Process cash payment (backend).');
+  });
+  document.getElementById('btn-pay-card').addEventListener('click', function() {
+    console.log('Payment: Card');
+    alert('Process card payment (backend).');
+  });
+  document.getElementById('btn-pay-room').addEventListener('click', function() {
+    console.log('Payment: Room charge');
+    alert('Charge to room (backend).');
+  });
+})();
+</script>
+{% endblock %}

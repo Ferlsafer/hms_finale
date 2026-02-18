@@ -1,0 +1,34 @@
+{% extends "hms/layout/base.html" %}
+{% block title %}Room Service Order #{{ order.id }} - Hotel PMS{% endblock %}
+{% block content %}
+<div class="page-header d-print-none">
+  <div class="row align-items-center">
+    <div class="col">
+      <h2 class="page-title">Room Service Order #{{ order.id }}</h2>
+      <div class="text-muted mt-1">Room {{ order.room.room_number if order.room else '—' }} — {{ order.guest_name }} — {{ order.created_at.strftime('%Y-%m-%d %H:%M') if order.created_at else '—' }}</div>
+    </div>
+    <div class="col-auto">
+      <a href="{{ url_for('room_service.orders') }}" class="btn btn-outline-secondary">Back to orders</a>
+    </div>
+  </div>
+</div>
+<div class="card">
+  <div class="card-body">
+    <p><strong>Status:</strong> <span class="badge bg-primary">{{ order.status }}</span></p>
+    {% if order.special_instructions %}<p><strong>Instructions:</strong> {{ order.special_instructions }}</p>{% endif %}
+    <table class="table table-vcenter">
+      <thead><tr><th>Item</th><th>Qty</th><th>Price</th></tr></thead>
+      <tbody>
+        {% for line in order.items %}
+        <tr>
+          <td>{{ line.menu_item.name if line.menu_item else '—' }}</td>
+          <td>{{ line.quantity }}</td>
+          <td>${{ "%.2f"|format(line.unit_price * line.quantity) }}</td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+    <p class="mb-0"><strong>Total:</strong> ${{ "%.2f"|format(order.total) }}</p>
+  </div>
+</div>
+{% endblock %}

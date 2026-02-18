@@ -1,0 +1,207 @@
+{% extends "hms/layout/base.html" %}
+{% block title %}Kitchen Display - Restaurant - Hotel PMS{% endblock %}
+
+{% block head %}
+<style>
+  .kitchen-column { min-height: 70vh; border-radius: 8px; padding: 1rem; }
+  .kitchen-column.pending { background: #fef3c7; }
+  .kitchen-column.preparing { background: #dbeafe; }
+  .kitchen-column.ready { background: #d1fae5; }
+  .order-card { border-radius: 8px; margin-bottom: 1rem; transition: transform 0.2s; }
+  .order-card.priority-high { border-left: 4px solid #dc2626; }
+  .order-card.priority-normal { border-left: 4px solid #2563eb; }
+  .order-card .timer { font-size: 1.25rem; font-weight: 700; }
+  .order-card .timer.overdue { color: #dc2626; }
+  .btn-status { min-height: 48px; font-size: 1rem; touch-action: manipulation; }
+  @media (max-width: 768px) { .kitchen-column { min-height: 50vh; } }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header d-print-none">
+  <div class="row align-items-center">
+    <div class="col">
+      <h2 class="page-title">Kitchen Display</h2>
+      <div class="text-muted mt-1">Orders auto-refresh every 30 seconds</div>
+    </div>
+    <div class="col-auto">
+      <span class="badge bg-secondary me-2">Last refresh: <span id="last-refresh">—</span></span>
+      <button type="button" class="btn btn-outline-primary" id="btn-refresh-now">Refresh now</button>
+    </div>
+  </div>
+</div>
+
+<div class="row">
+  <div class="col-md-4">
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Pending <span class="badge bg-warning ms-2" id="count-pending">0</span></h3>
+      </div>
+      <div class="card-body p-2">
+        <div class="kitchen-column pending" id="column-pending">
+          <!-- Backend: load orders with status 'pending' -->
+          <div class="order-card card priority-normal" data-order-id="1">
+            <div class="card-body">
+              <div class="d-flex justify-content-between align-items-start mb-2">
+                <span class="fw-bold">#101 — Table 3</span>
+                <span class="timer" data-ordered-at="2025-02-15T10:05:00">12m</span>
+              </div>
+              <ul class="list-unstyled mb-2 small">
+                <li>2× Grilled Salmon (no lemon)</li>
+                <li>1× Caesar Salad</li>
+              </ul>
+              <p class="text-muted small mb-2">Note: Allergic to nuts</p>
+              <button type="button" class="btn btn-success w-100 btn-status start-prep-btn" data-order-id="1">Start preparing</button>
+            </div>
+          </div>
+          <div class="order-card card priority-high" data-order-id="2">
+            <div class="card-body">
+              <div class="d-flex justify-content-between align-items-start mb-2">
+                <span class="fw-bold">#102 — Table 7</span>
+                <span class="timer overdue" data-ordered-at="2025-02-15T09:50:00">27m</span>
+              </div>
+              <ul class="list-unstyled mb-2 small">
+                <li>1× Burger (medium rare)</li>
+                <li>1× Fries</li>
+              </ul>
+              <button type="button" class="btn btn-success w-100 btn-status start-prep-btn" data-order-id="2">Start preparing</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Preparing <span class="badge bg-info ms-2" id="count-preparing">0</span></h3>
+      </div>
+      <div class="card-body p-2">
+        <div class="kitchen-column preparing" id="column-preparing">
+          <div class="order-card card priority-normal" data-order-id="3">
+            <div class="card-body">
+              <div class="d-flex justify-content-between align-items-start mb-2">
+                <span class="fw-bold">#100 — Table 2</span>
+                <span class="timer" data-ordered-at="2025-02-15T10:00:00">17m</span>
+              </div>
+              <ul class="list-unstyled mb-2 small">
+                <li>2× Pasta</li>
+                <li>1× Soup of Day</li>
+              </ul>
+              <button type="button" class="btn btn-primary w-100 btn-status mark-ready-btn" data-order-id="3">Mark ready</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-4">
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Ready <span class="badge bg-success ms-2" id="count-ready">0</span></h3>
+      </div>
+      <div class="card-body p-2">
+        <div class="kitchen-column ready" id="column-ready">
+          <div class="order-card card priority-normal" data-order-id="4">
+            <div class="card-body">
+              <div class="d-flex justify-content-between align-items-start mb-2">
+                <span class="fw-bold">#99 — Table 1</span>
+                <span class="text-muted small">Ready 2m ago</span>
+              </div>
+              <ul class="list-unstyled mb-2 small">
+                <li>2× Espresso</li>
+                <li>1× Tiramisu</li>
+              </ul>
+              <button type="button" class="btn btn-outline-secondary w-100 btn-status served-btn" data-order-id="4">Mark served</button>
+            </div>
+          </div>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+  const REFRESH_INTERVAL_MS = 30000;
+
+  function updateTimers() {
+    document.querySelectorAll('.timer[data-ordered-at]').forEach(el => {
+      const at = new Date(el.dataset.orderedAt);
+      const mins = Math.floor((Date.now() - at) / 60000);
+      el.textContent = mins + 'm';
+      el.classList.toggle('overdue', mins >= 20);
+    });
+  }
+
+  function updateCounts() {
+    document.getElementById('count-pending').textContent = document.querySelectorAll('#column-pending .order-card').length;
+    document.getElementById('count-preparing').textContent = document.querySelectorAll('#column-preparing .order-card').length;
+    document.getElementById('count-ready').textContent = document.querySelectorAll('#column-ready .order-card').length;
+  }
+
+  function setLastRefresh() {
+    document.getElementById('last-refresh').textContent = new Date().toLocaleTimeString();
+  }
+
+  function refreshOrders() {
+    // Backend: GET /hms.restaurant_kitchen/orders or similar, then re-render columns
+    setLastRefresh();
+    updateTimers();
+    updateCounts();
+  }
+
+  document.getElementById('btn-refresh-now').addEventListener('click', function() {
+    this.disabled = true;
+    refreshOrders();
+    setTimeout(function() { document.getElementById('btn-refresh-now').disabled = false; }, 500);
+  });
+
+  document.querySelectorAll('.start-prep-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+      var card = this.closest('.order-card');
+      var orderId = this.dataset.orderId;
+      // Backend: PATCH order status to 'preparing', move card to preparing column
+      card.remove();
+      document.getElementById('column-preparing').insertAdjacentElement('afterbegin', card);
+      card.querySelector('.start-prep-btn').replaceWith(
+        document.createElement('button')
+      );
+      var b = document.createElement('button');
+      b.type = 'button';
+      b.className = 'btn btn-primary w-100 btn-status mark-ready-btn';
+      b.dataset.orderId = orderId;
+      b.textContent = 'Mark ready';
+      b.addEventListener('click', function() {
+        var c = this.closest('.order-card');
+        c.remove();
+        document.getElementById('column-ready').insertAdjacentElement('afterbegin', c);
+        c.querySelector('.mark-ready-btn').outerHTML = '<button type="button" class="btn btn-outline-secondary w-100 btn-status served-btn" data-order-id="' + orderId + '">Mark served</button>';
+        updateCounts();
+      });
+      card.querySelector('.card-body').appendChild(b);
+      updateCounts();
+    });
+  });
+
+  document.querySelectorAll('.mark-ready-btn').forEach(btn => {
+    btn.addEventListener('click', function() {
+      var card = this.closest('.order-card');
+      var orderId = this.dataset.orderId;
+      card.remove();
+      document.getElementById('column-ready').insertAdjacentElement('afterbegin', card);
+      card.querySelector('.mark-ready-btn').outerHTML = '<button type="button" class="btn btn-outline-secondary w-100 btn-status served-btn" data-order-id="' + orderId + '">Mark served</button>';
+      updateCounts();
+    });
+  });
+
+  setInterval(updateTimers, 60000);
+  setInterval(refreshOrders, REFRESH_INTERVAL_MS);
+  updateTimers();
+  updateCounts();
+  setLastRefresh();
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,91 @@
+{% extends "hms/layout/base.html" %}
+{% block title %}Room Service Kitchen{% endblock %}
+
+{% block content %}
+<div class="page-header"><h2 class="page-title">Room Service Kitchen</h2></div>
+
+<div class="row">
+  <div class="col-md-4">
+    <div class="card border-warning">
+      <div class="card-header bg-warning text-dark"><h3 class="card-title">Pending ({{ pending|length }})</h3></div>
+      <div class="card-body">
+        {% for order in pending %}
+        <div class="card mb-2">
+          <div class="card-body">
+            <div class="d-flex justify-content-between mb-2">
+              <strong>Order #{{ order.id }}</strong>
+              <span class="badge bg-warning">{{ order.created_at.strftime('%H:%M') }}</span>
+            </div>
+            <div><strong>Room:</strong> {{ order.room.room_number if order.room else 'N/A' }}</div>
+            <div><strong>Guest:</strong> {{ order.guest_name }}</div>
+            <div class="mt-2">
+              <strong>Items:</strong>
+              <ul class="mb-0">
+                {% for item in order.items %}
+                <li>{{ item.quantity }}× {{ item.menu_item.name }}</li>
+                {% endfor %}
+              </ul>
+            </div>
+            <form method="post" action="{{ url_for('room_service.order_status', order_id=order.id) }}" class="mt-2">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}"/>
+              <input type="hidden" name="status" value="accepted"/>
+              <button class="btn btn-primary btn-sm w-100">Accept Order</button>
+            </form>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  
+  <div class="col-md-4">
+    <div class="card border-primary">
+      <div class="card-header bg-primary text-white"><h3 class="card-title">Preparing ({{ preparing|length }})</h3></div>
+      <div class="card-body">
+        {% for order in preparing %}
+        <div class="card mb-2">
+          <div class="card-body">
+            <div class="d-flex justify-content-between mb-2">
+              <strong>Order #{{ order.id }}</strong>
+              <span class="badge bg-primary">{{ order.created_at.strftime('%H:%M') }}</span>
+            </div>
+            <div><strong>Room:</strong> {{ order.room.room_number if order.room else 'N/A' }}</div>
+            <div><strong>Guest:</strong> {{ order.guest_name }}</div>
+            <form method="post" action="{{ url_for('room_service.order_status', order_id=order.id) }}" class="mt-2">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}"/>
+              <input type="hidden" name="status" value="ready"/>
+              <button class="btn btn-success btn-sm w-100">Mark Ready</button>
+            </form>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+  
+  <div class="col-md-4">
+    <div class="card border-success">
+      <div class="card-header bg-success text-white"><h3 class="card-title">Ready ({{ ready|length }})</h3></div>
+      <div class="card-body">
+        {% for order in ready %}
+        <div class="card mb-2">
+          <div class="card-body">
+            <div class="d-flex justify-content-between mb-2">
+              <strong>Order #{{ order.id }}</strong>
+              <span class="badge bg-success">{{ order.created_at.strftime('%H:%M') }}</span>
+            </div>
+            <div><strong>Room:</strong> {{ order.room.room_number if order.room else 'N/A' }}</div>
+            <div><strong>Guest:</strong> {{ order.guest_name }}</div>
+            <form method="post" action="{{ url_for('room_service.order_status', order_id=order.id) }}" class="mt-2">
+              <input type="hidden" name="csrf_token" value="{{ csrf_token }}"/>
+              <input type="hidden" name="status" value="out_for_delivery"/>
+              <button class="btn btn-secondary btn-sm w-100">Send for Delivery</button>
+            </form>
+          </div>
+        </div>
+        {% endfor %}
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}

@@ -1,0 +1,141 @@
+{% extends "hms/layout/base.html" %}
+{% block title %}Table Map - Restaurant - Hotel PMS{% endblock %}
+
+{% block head %}
+<script src="https://cdn.jsdelivr.net/npm/sortablejs@latest/Sortable.min.js"></script>
+<style>
+  .table-map-container { min-height: 500px; background: #f1f5f9; border-radius: 12px; position: relative; }
+  .table-map-table { position: absolute; min-width: 70px; min-height: 70px; border-radius: 8px; display: flex; align-items: center; justify-content: center; font-weight: 600; cursor: pointer; box-shadow: 0 2px 8px rgba(0,0,0,0.1); transition: transform 0.2s, box-shadow 0.2s; }
+  .table-map-table:hover { transform: scale(1.05); box-shadow: 0 4px 12px rgba(0,0,0,0.15); }
+  .table-map-table.available { background: #22c55e; color: #fff; }
+  .table-map-table.occupied { background: #3b82f6; color: #fff; }
+  .table-map-table.reserved { background: #eab308; color: #000; }
+  .table-map-table.ui-sortable-helper { opacity: 0.9; z-index: 1000; }
+</style>
+{% endblock %}
+
+{% block content %}
+<div class="page-header d-print-none">
+  <div class="row align-items-center">
+    <div class="col">
+      <h2 class="page-title">Table map</h2>
+      <div class="text-muted mt-1">Drag tables to arrange. Click to view order.</div>
+    </div>
+    <div class="col-auto">
+      <div class="btn-list">
+        <span class="badge bg-success me-1">Available</span>
+        <span class="badge bg-primary me-1">Occupied</span>
+        <span class="badge bg-warning me-2">Reserved</span>
+        <button type="button" class="btn btn-outline-primary" id="btn-save-layout">Save layout</button>
+        <a href="{{ url_for('hms.pos') if url_for is defined else '#' }}" class="btn btn-primary">POS</a>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row">
+  <div class="col-12">
+    <div class="card">
+      <div class="card-body">
+        <div class="table-map-container" id="table-map">
+          <!-- Backend: render tables with x, y, width, height, status; use data attributes for position -->
+          {% set map_tables = map_tables if map_tables is defined else [
+            {'id': 1, 'number': 1, 'status': 'available', 'x': 20, 'y': 20, 'w': 80, 'h': 80},
+            {'id': 2, 'number': 2, 'status': 'occupied', 'x': 120, 'y': 20, 'w': 80, 'h': 80},
+            {'id': 3, 'number': 3, 'status': 'available', 'x': 220, 'y': 20, 'w': 80, 'h': 80},
+            {'id': 4, 'number': 4, 'status': 'reserved', 'x': 320, 'y': 20, 'w': 80, 'h': 80},
+            {'id': 5, 'number': 5, 'status': 'occupied', 'x': 20, 'y': 120, 'w': 80, 'h': 80},
+            {'id': 6, 'number': 6, 'status': 'available', 'x': 120, 'y': 120, 'w': 80, 'h': 80},
+            {'id': 7, 'number': 7, 'status': 'occupied', 'x': 220, 'y': 120, 'w': 80, 'h': 80},
+            {'id': 8, 'number': 8, 'status': 'available', 'x': 320, 'y': 120, 'w': 80, 'h': 80},
+            {'id': 9, 'number': 9, 'status': 'available', 'x': 20, 'y': 220, 'w': 100, 'h': 80},
+            {'id': 10, 'number': 10, 'status': 'available', 'x': 140, 'y': 220, 'w': 100, 'h': 80},
+          ] %}
+          {% for t in map_tables %}
+          <div class="table-map-table {{ t.status }}" data-table-id="{{ t.id }}" data-table-number="{{ t.number }}" data-x="{{ t.x }}" data-y="{{ t.y }}" data-w="{{ t.w }}" data-h="{{ t.h }}" style="left: {{ t.x }}px; top: {{ t.y }}px; width: {{ t.w }}px; height: {{ t.h }}px;">
+            {{ t.number }}
+          </div>
+          {% endfor %}
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Click table: view order (modal or redirect) -->
+<div class="modal modal-blur fade" id="tableOrderModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Table <span id="table-order-number">—</span></h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <div class="modal-body">
+        <p class="text-muted mb-0" id="table-order-summary">No active order. Open in POS to create one.</p>
+      </div>
+      <div class="modal-footer">
+        <button type="button" class="btn btn-link link-secondary" data-bs-dismiss="modal">Close</button>
+        <a href="#" id="table-order-link-pos" class="btn btn-primary">Open in POS</a>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+  var map = document.getElementById('table-map');
+  if (!map) return;
+
+  // Sortable for drag-drop (optional: constrain to grid via backend save)
+  new Sortable(map, {
+    animation: 150,
+    filter: '.table-map-table',
+    onEnd: function(evt) {
+      // Backend: persist new positions from getBoundingClientRect or offsetLeft/offsetTop relative to map
+      var el = evt.item;
+      var rect = map.getBoundingClientRect();
+      var elRect = el.getBoundingClientRect();
+      var x = elRect.left - rect.left;
+      var y = elRect.top - rect.top;
+      el.dataset.x = Math.round(x);
+      el.dataset.y = Math.round(y);
+      el.style.left = el.dataset.x + 'px';
+      el.style.top = el.dataset.y + 'px';
+      console.log('Table', el.dataset.tableId, 'moved to', x, y);
+    }
+  });
+
+  // Click table -> show order modal
+  map.addEventListener('click', function(e) {
+    var table = e.target.closest('.table-map-table');
+    if (!table) return;
+    var id = table.dataset.tableId;
+    var num = table.dataset.tableNumber;
+    document.getElementById('table-order-number').textContent = num;
+    document.getElementById('table-order-summary').textContent = 'Order summary for Table ' + num + ' (load from backend).';
+    document.getElementById('table-order-link-pos').href = '{{ url_for("restaurant.pos") if url_for is defined else "#" }}?table=' + id;
+    new bootstrap.Modal(document.getElementById('tableOrderModal')).show();
+  });
+
+  document.getElementById('btn-save-layout').addEventListener('click', function() {
+    var positions = [];
+    map.querySelectorAll('.table-map-table').forEach(function(el) {
+      positions.push({
+        id: el.dataset.tableId,
+        number: el.dataset.tableNumber,
+        x: parseInt(el.dataset.x, 10),
+        y: parseInt(el.dataset.y, 10),
+        w: parseInt(el.style.width, 10) || 80,
+        h: parseInt(el.style.height, 10) || 80
+      });
+    });
+    // Backend: POST /restaurant/tables/layout { positions: [...] }
+    console.log('Save layout', positions);
+    this.textContent = 'Saved!';
+    setTimeout(function() { document.getElementById('btn-save-layout').textContent = 'Save layout'; }, 1500);
+  });
+})();
+</script>
+{% endblock %}

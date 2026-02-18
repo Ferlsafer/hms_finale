@@ -1,0 +1,176 @@
+{% extends "hms/layout/base.html" %}
+{% block title %}Room Service Orders - Hotel PMS{% endblock %}
+
+{% block content %}
+<div class="page-header d-print-none">
+  <div class="row align-items-center">
+    <div class="col">
+      <h2 class="page-title">Room Service orders</h2>
+      <div class="text-muted mt-1">View and manage room service orders</div>
+    </div>
+    <div class="col-auto">
+      <a href="{{ url_for('room_service.order_form') }}" class="btn btn-primary">New order</a>
+      <a href="{{ url_for('room_service.kitchen') }}" class="btn btn-outline-secondary">Kitchen view</a>
+      <a href="{{ url_for('room_service.delivery') }}" class="btn btn-outline-secondary">Delivery</a>
+    </div>
+  </div>
+</div>
+
+<div class="card">
+  <div class="card-body">
+    <div class="row mb-3">
+      <div class="col-md-4">
+        <select class="form-select" id="filter-status">
+          <option value="">All statuses</option>
+          <option value="pending">Pending</option>
+          <option value="accepted">Accepted</option>
+          <option value="preparing">Preparing</option>
+          <option value="ready">Ready</option>
+          <option value="delivered">Delivered</option>
+          <option value="cancelled">Cancelled</option>
+        </select>
+      </div>
+      <div class="col-md-4">
+        <input type="text" class="form-control" id="filter-room" placeholder="Room number">
+      </div>
+      <div class="col-md-4">
+        <button type="button" class="btn btn-outline-primary" id="btn-apply-filter">Apply</button>
+        <button type="button" class="btn btn-link link-secondary" id="btn-reset-filter">Reset</button>
+      </div>
+    </div>
+  </div>
+  <div class="table-responsive">
+    <table class="table table-vcenter card-table table-striped">
+      <thead>
+        <tr>
+          <th>Order #</th>
+          <th>Room</th>
+          <th>Guest</th>
+          <th>Items summary</th>
+          <th>Total</th>
+          <th>Status</th>
+          <th>Ordered at</th>
+          <th class="w-1">Actions</th>
+        </tr>
+      </thead>
+      <tbody id="orders-tbody">
+        <!-- Backend: pass orders list -->
+        {% for o in (orders if orders is defined else []) %}
+        <tr data-order-id="{{ o.id }}" data-status="{{ o.status }}">
+          <td>#{{ o.id }}</td>
+          <td>{{ o.room_number }}</td>
+          <td>{{ o.guest_name }}</td>
+          <td>{{ o.items_summary|default('—') }}</td>
+          <td>${{ "%.2f"|format(o.total) }}</td>
+          <td><span class="badge bg-{{ 'secondary' if o.status == 'pending' else 'info' if o.status == 'accepted' else 'primary' if o.status == 'preparing' else 'warning' if o.status == 'ready' else 'success' if o.status == 'delivered' else 'danger' }}">{{ o.status|title }}</span></td>
+          <td>{{ o.created_at.strftime('%Y-%m-%d %H:%M') if o.created_at else '—' }}</td>
+          <td>
+            <div class="btn-list">
+              {% if o.status == 'pending' %}
+              <button type="button" class="btn btn-sm btn-success accept-btn" data-order-id="{{ o.id }}">Accept</button>
+              {% endif %}
+              {% if o.status == 'accepted' %}
+              <button type="button" class="btn btn-sm btn-primary prepare-btn" data-order-id="{{ o.id }}">Prepare</button>
+              {% endif %}
+              {% if o.status == 'preparing' %}
+              <button type="button" class="btn btn-sm btn-warning ready-btn" data-order-id="{{ o.id }}">Mark ready</button>
+              {% endif %}
+              {% if o.status == 'ready' %}
+              <button type="button" class="btn btn-sm btn-info deliver-btn" data-order-id="{{ o.id }}">Deliver</button>
+              {% endif %}
+              <a href="{{ url_for('room_service.order_detail', order_id=o.id) }}" class="btn btn-sm btn-outline-secondary">Detail</a>
+            </div>
+          </td>
+        </tr>
+        {% else %}
+        <tr>
+          <td colspan="8" class="text-muted text-center py-4">No orders. Placeholder row — backend: load orders.</td>
+        </tr>
+        <tr data-order-id="101" data-status="pending">
+          <td>#101</td>
+          <td>204</td>
+          <td>John Smith</td>
+          <td>2× Continental Breakfast, 1× Coffee</td>
+          <td>$41.00</td>
+          <td><span class="badge bg-secondary">Pending</span></td>
+          <td>2025-02-15 09:30</td>
+          <td>
+            <button type="button" class="btn btn-sm btn-success accept-btn" data-order-id="101">Accept</button>
+            <a href="#" class="btn btn-sm btn-outline-secondary">Detail</a>
+          </td>
+        </tr>
+        <tr data-order-id="102" data-status="preparing">
+          <td>#102</td>
+          <td>311</td>
+          <td>Jane Doe</td>
+          <td>Club Sandwich, Mineral Water</td>
+          <td>$21.00</td>
+          <td><span class="badge bg-primary">Preparing</span></td>
+          <td>2025-02-15 10:00</td>
+          <td>
+            <button type="button" class="btn btn-sm btn-warning ready-btn" data-order-id="102">Mark ready</button>
+            <a href="#" class="btn btn-sm btn-outline-secondary">Detail</a>
+          </td>
+        </tr>
+        {% endfor %}
+      </tbody>
+    </table>
+  </div>
+</div>
+
+<!-- Loading overlay for AJAX -->
+<div class="d-none position-fixed top-0 start-0 w-100 h-100 bg-dark bg-opacity-25 d-flex align-items-center justify-content-center" id="orders-loading">
+  <div class="spinner-border text-light" role="status"><span class="visually-hidden">Loading...</span></div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+(function() {
+  document.getElementById('btn-apply-filter')?.addEventListener('click', function() {
+    var status = document.getElementById('filter-status').value;
+    var room = document.getElementById('filter-room').value.trim();
+    // Backend: reload table with ?status= &room=
+    window.location.search = (status ? 'status=' + status : '') + (room ? '&room=' + encodeURIComponent(room) : '');
+  });
+  document.getElementById('btn-reset-filter')?.addEventListener('click', function() {
+    document.getElementById('filter-status').value = '';
+    document.getElementById('filter-room').value = '';
+    window.location.search = '';
+  });
+  document.querySelectorAll('.accept-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var id = this.dataset.orderId;
+      // Backend: POST accept
+      console.log('Accept order', id);
+      this.disabled = true;
+      this.textContent = 'Accepted';
+    });
+  });
+  document.querySelectorAll('.prepare-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var id = this.dataset.orderId;
+      console.log('Prepare order', id);
+      this.disabled = true;
+      this.textContent = 'Preparing';
+    });
+  });
+  document.querySelectorAll('.ready-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var id = this.dataset.orderId;
+      console.log('Ready order', id);
+      this.disabled = true;
+      this.textContent = 'Ready';
+    });
+  });
+  document.querySelectorAll('.deliver-btn').forEach(function(btn) {
+    btn.addEventListener('click', function() {
+      var id = this.dataset.orderId;
+      console.log('Deliver order', id);
+      this.disabled = true;
+      this.textContent = 'Delivered';
+    });
+  });
+})();
+</script>
+{% endblock %}

@@ -1,0 +1,165 @@
+{% extends "hms/layout/base.html" %}
+{% block title %}Delivery Tracking - Room Service - Hotel PMS{% endblock %}
+
+{% block content %}
+<div class="page-header d-print-none">
+  <div class="row align-items-center">
+    <div class="col">
+      <h2 class="page-title">Delivery tracking</h2>
+      <div class="text-muted mt-1">Assign staff and track delivery status</div>
+    </div>
+    <div class="col-auto">
+      <a href="{{ url_for('room_service.orders') if url_for is defined else '#' }}" class="btn btn-outline-secondary">Orders</a>
+    </div>
+  </div>
+</div>
+
+<div class="row">
+  <div class="col-12">
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Ready for delivery</h3>
+      </div>
+      <div class="table-responsive">
+        <table class="table table-vcenter card-table">
+          <thead>
+            <tr>
+              <th>Order #</th>
+              <th>Room</th>
+              <th>Guest</th>
+              <th>Items</th>
+              <th>Estimated delivery</th>
+              <th>Assigned to</th>
+              <th>Status</th>
+              <th>Actions</th>
+            </tr>
+          </thead>
+          <tbody>
+            {% for o in orders %}
+            <tr>
+              <td>#{{ o.id }}</td>
+              <td>{{ o.room.room_number if o.room else '—' }}</td>
+              <td>{{ o.guest_name or '—' }}</td>
+              <td>{% for l in o.items %}{{ l.quantity }}× {{ l.menu_item.name if l.menu_item else '—' }}{{ ', ' if not loop.last else '' }}{% endfor %}{% if not o.items %}—{% endif %}</td>
+              <td>{{ o.delivery_time.strftime('%H:%M') if o.delivery_time else '—' }}</td>
+              <td>
+                <select class="form-select form-select-sm assign-select" data-order-id="{{ o.id }}" style="width: auto;">
+                  <option value="">— Assign —</option>
+                  <option value="1">Maria (Staff)</option>
+                  <option value="2">James (Staff)</option>
+                </select>
+              </td>
+              <td><span class="badge bg-{{ 'warning' if o.status == 'ready' else 'info' if o.status == 'out_for_delivery' else 'success' }}">{{ o.status|replace('_', ' ')|title }}</span></td>
+              <td>
+                {% if o.status == 'ready' %}
+                <button type="button" class="btn btn-sm btn-primary out-for-delivery-btn" data-order-id="{{ o.id }}">Out for delivery</button>
+                {% elif o.status == 'out_for_delivery' %}
+                <button type="button" class="btn btn-sm btn-success delivered-btn" data-order-id="{{ o.id }}">Mark delivered</button>
+                {% endif %}
+              </td>
+            </tr>
+            {% else %}
+            <tr><td colspan="8" class="text-muted">No orders ready for delivery.</td></tr>
+            {% endfor %}
+          </tbody>
+        </table>
+      </div>
+    </div>
+  </div>
+</div>
+
+<div class="row mt-3">
+  <div class="col-md-6">
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Room locations</h3>
+      </div>
+      <div class="card-body">
+        <p class="text-muted small">Backend: floor plan or room list with directions.</p>
+        <ul class="list-unstyled mb-0">
+          <li><strong>204</strong> — 2nd floor, east wing</li>
+          <li><strong>311</strong> — 3rd floor, north wing</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+  <div class="col-md-6">
+    <div class="card">
+      <div class="card-header">
+        <h3 class="card-title">Estimated times</h3>
+      </div>
+      <div class="card-body">
+        <p class="text-muted small">Display estimated delivery based on order time + slot.</p>
+        <div class="d-flex justify-content-between">
+          <span>Order #101</span>
+          <span>Est. 10:15</span>
+        </div>
+        <div class="d-flex justify-content-between">
+          <span>Order #102</span>
+          <span>Est. 10:30</span>
+        </div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<!-- Assign staff modal (optional: inline select used above) -->
+<div class="modal modal-blur fade" id="assignModal" tabindex="-1" aria-hidden="true">
+  <div class="modal-dialog modal-sm modal-dialog-centered">
+    <div class="modal-content">
+      <div class="modal-header">
+        <h5 class="modal-title">Assign delivery</h5>
+        <button type="button" class="btn-close" data-bs-dismiss="modal" aria-label="Close"></button>
+      </div>
+      <form method="post" action="#" id="assign-form">
+        <input type="hidden" name="csrf_token" value="{{ csrf_token() }}">
+        <input type="hidden" name="order_id" id="assign-order-id">
+        <div class="modal-body">
+          <div class="mb-3">
+            <label class="form-label">Staff member</label>
+            <select name="staff_id" class="form-select" required>
+              <option value="">Select...</option>
+              <option value="1">Maria</option>
+              <option value="2">James</option>
+            </select>
+          </div>
+        </div>
+        <div class="modal-footer">
+          <button type="button" class="btn btn-link link-secondary" data-bs-dismiss="modal">Cancel</button>
+          <button type="submit" class="btn btn-primary">Assign</button>
+        </div>
+      </form>
+    </div>
+  </div>
+</div>
+{% endblock %}
+
+{% block scripts %}
+<script>
+document.querySelectorAll('.assign-select').forEach(function(el) {
+  el.addEventListener('change', function() {
+    if (!this.value) return;
+    // Backend: assign staff to order
+    console.log('Assign order', this.dataset.orderId, 'to', this.value);
+  });
+});
+document.querySelectorAll('.out-for-delivery-btn').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    var id = this.dataset.orderId;
+    console.log('Out for delivery', id);
+    this.closest('tr').querySelector('.badge').className = 'badge bg-info';
+    this.closest('tr').querySelector('.badge').textContent = 'Out for delivery';
+    this.outerHTML = '<button type="button" class="btn btn-sm btn-success delivered-btn" data-order-id="' + id + '">Mark delivered</button>';
+  });
+});
+document.querySelectorAll('.delivered-btn').forEach(function(btn) {
+  btn.addEventListener('click', function() {
+    var id = this.dataset.orderId;
+    console.log('Delivered', id);
+    this.closest('tr').querySelector('.badge').className = 'badge bg-success';
+    this.closest('tr').querySelector('.badge').textContent = 'Delivered';
+    this.remove();
+  });
+});
+</script>
+{% endblock %}

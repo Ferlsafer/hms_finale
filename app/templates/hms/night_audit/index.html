@@ -1,0 +1,87 @@
+{% extends "hms/layout/base.html" %}
+{% block title %}Night Audit - Hotel PMS{% endblock %}
+
+{% block content %}
+<div class="container-xl">
+  <div class="page-header d-print-none">
+    <div class="row align-items-center">
+      <div class="col">
+        <h2 class="page-title">Night Audit</h2>
+        <div class="text-muted mt-1">Close business day and lock all transactions</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- Business Date Status -->
+  <div class="card mb-4">
+    <div class="card-header">
+      <h3 class="card-title">Business Date Status</h3>
+    </div>
+    <div class="card-body text-center">
+      {% if biz_date %}
+        <div class="row">
+          <div class="col-md-6">
+            <h4>Current Date: {{ biz_date.current_business_date.strftime('%B %d, %Y') }}</h4>
+            <p class="text-muted">Status: {% if biz_date.is_closed %}<span class="badge bg-danger">🔒 LOCKED</span>{% else %}<span class="badge bg-success">Open</span>{% endif %}</p>
+          </div>
+          <div class="col-md-6 text-end">
+            {% if not biz_date.is_closed %}
+            <form method="POST" action="{{ url_for('hms.run_night_audit') }}">
+              <button type="submit" class="btn btn-danger btn-lg">
+                <svg xmlns="http://www.w3.org/2000/svg" class="icon" width="24" height="24" viewBox="0 0 24 24" stroke-width="2" stroke="currentColor" fill="none" stroke-linecap="round" stroke-linejoin="round">
+                  <path stroke="none" d="M0 0h24v24H0z" fill="none"/>
+                  <path d="M9 2v2H7V2h2m0 4v2H7V6h2m-2 4v2H7v-2h2m6 4v2h7v-2h2m0-4v2H7V2h2"/>
+                </svg>
+                Close Business Day
+              </button>
+            </form>
+            <p class="text-muted small mt-2">Closes business day and locks all transactions</p>
+            {% else %}
+            <div class="alert alert-danger">
+              <h5>🔒 BUSINESS DAY LOCKED</h5>
+              <p class="mb-2">All transactions are frozen for {{ biz_date.current_business_date.strftime('%B %d, %Y') }}.</p>
+              <p class="mb-2"><strong>Day was closed at:</strong> {{ biz_date.updated_at.strftime('%I:%M %p') if biz_date.updated_at else 'Unknown' }}</p>
+              <hr>
+              <p class="text-muted small">To unlock the day, contact system administrator.</p>
+            </div>
+            {% endif %}
+          </div>
+        </div>
+      {% else %}
+      <p class="text-muted">No business date configured. The system will initialize on first booking.</p>
+      {% endif %}
+    </div>
+  </div>
+
+  <!-- Simple Instructions -->
+  <div class="card">
+    <div class="card-body">
+      <h5 class="card-title">📋 Night Audit Instructions</h5>
+      <div class="alert alert-info">
+        <h6>🔒 Business Day Locking:</h6>
+        <ul class="mb-0">
+          <li>Click "Close Business Day" to lock all transactions for today</li>
+          <li>Once locked, no new bookings, payments, or journal entries can be created</li>
+          <li>All financial data becomes read-only for the locked date</li>
+        </ul>
+        
+        <h6>📊 What Gets Locked:</h6>
+        <ul class="mb-0">
+          <li>New booking creation</li>
+          <li>Payment processing</li>
+          <li>Journal entry creation</li>
+          <li>Invoice generation</li>
+          <li>All transaction modifications</li>
+        </ul>
+        
+        <h6>🔓 What Remains Available:</h6>
+        <ul class="mb-0">
+          <li>View existing reports and data</li>
+          <li>Search and view historical information</li>
+          <li>Read-only access to all financial data</li>
+        </ul>
+      </div>
+    </div>
+  </div>
+</div>
+{% endblock %}
